@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Light Web — An Atlas of Good</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #050811;
+      --bg-surface: #0b1120;
+      --bg-card: rgba(12, 19, 36, 0.88);
+      --border-subtle: rgba(255, 255, 255, 0.09);
+      --border-glow: rgba(251, 191, 36, 0.45);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --gold: #fbbf24;
+      --gold-soft: rgba(251, 191, 36, 0.16);
+      --gold-bright: #fde68a;
+      --emerald: #34d399;
+      --font-display: 'Instrument Serif', Georgia, serif;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-void);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      user-select: none;
+      touch-action: none;
+    }
+
+    #canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    #canvas.dragging {
+      cursor: grabbing;
+    }
+
+    /* Subtle radial vignette */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, transparent 48%, rgba(3, 5, 12, 0.72) 100%);
+      z-index: 2;
+    }
+
+    /* Top Header & Cause Filters */
+    .top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: 18px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      pointer-events: none;
+    }
+
+    .brand {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(10, 16, 30, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      padding: 9px 16px;
+      border-radius: 999px;
+    }
+
+    .brand-orb {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 14px var(--gold), 0 0 26px rgba(251, 191, 36, 0.5);
+      animation: pulse 3s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      letter-spacing: 0.01em;
+      line-height: 1;
+    }
+
+    .brand-tag {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      border-left: 1px solid var(--border-subtle);
+      padding-left: 10px;
+    }
+
+    .filter-pills {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      background: rgba(10, 16, 30, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      padding: 5px;
+      border-radius: 999px;
+    }
+
+    .pill {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 500;
+      padding: 6px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .pill:hover {
+      color: var(--text-primary);
+    }
+
+    .pill.active {
+      background: var(--gold-soft);
+      color: var(--gold-bright);
+      box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.35);
+    }
+
+    /* Floating hover tooltip */
+    .tooltip {
+      position: fixed;
+      z-index: 15;
+      pointer-events: none;
+      transform: translate(-50%, calc(-100% - 16px));
+      background: rgba(11, 18, 34, 0.92);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glow);
+      padding: 8px 13px;
+      border-radius: 12px;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+      white-space: nowrap;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .tooltip.visible {
+      opacity: 1;
+    }
+
+    .tooltip-country {
+      font-weight: 600;
+      font-size: 0.84rem;
+      color: var(--gold-bright);
+    }
+
+    .tooltip-org {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* Bottom Controls Dock */
+    .bottom-dock {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(10, 16, 30, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+      padding: 10px 18px;
+      border-radius: 999px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+      max-width: calc(100vw - 28px);
+    }
+
+    .morph-control {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .morph-label {
+      font-weight: 600;
+      color: var(--text-primary);
+      min-width: 68px;
+      text-align: center;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 120px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.7);
+      cursor: pointer;
+    }
+
+    .divider {
+      width: 1px;
+      height: 22px;
+      background: var(--border-subtle);
+    }
+
+    .action-btn {
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      background: var(--gold-soft);
+      color: var(--gold-bright);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .action-btn:hover {
+      background: rgba(251, 191, 36, 0.26);
+      transform: translateY(-1px);
+    }
+
+    .lit-counter {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .lit-counter strong {
+      color: var(--gold);
+    }
+
+    /* Editorial Story Drawer / Card */
+    .story-card {
+      position: fixed;
+      right: 22px;
+      bottom: 86px;
+      width: 390px;
+      max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 130px);
+      overflow-y: auto;
+      z-index: 20;
+      background: var(--bg-card);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border-glow);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(251, 191, 36, 0.12);
+      transform: translateY(20px) scale(0.98);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .story-card.open {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .cause-badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      background: var(--gold-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 1rem;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: all 0.2s ease;
+    }
+
+    .close-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .country-heading {
+      font-family: var(--font-display);
+      font-size: 2.1rem;
+      line-height: 1.05;
+      font-weight: 400;
+      margin-bottom: 4px;
+    }
+
+    .org-name {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+
+    .story-quote {
+      font-size: 0.94rem;
+      line-height: 1.62;
+      color: var(--text-primary);
+      margin-bottom: 16px;
+    }
+
+    .bright-spot {
+      background: rgba(52, 211, 153, 0.08);
+      border: 1px solid rgba(52, 211, 153, 0.24);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+    }
+
+    .bright-spot-label {
+      font-size: 0.69rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--emerald);
+      margin-bottom: 4px;
+    }
+
+    .bright-spot-text {
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: #d1fae5;
+    }
+
+    .actions-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .donate-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      background: linear-gradient(135deg, #fbbf24, #f59e0b);
+      color: #090d16;
+      font-weight: 700;
+      font-size: 0.86rem;
+      padding: 11px 16px;
+      border-radius: 12px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .donate-link:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(251, 191, 36, 0.35);
+    }
+
+    .zero-cost-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 11px 14px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .zero-cost-copy {
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .zero-cost-copy strong {
+      display: block;
+      color: var(--text-primary);
+      font-size: 0.74rem;
+      margin-bottom: 2px;
+    }
+
+    .light-btn {
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      background: transparent;
+      color: var(--gold-bright);
+      font-family: var(--font-sans);
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+
+    .light-btn.lit {
+      background: var(--gold-soft);
+      border-color: var(--gold);
+    }
+
+    @media (max-width: 720px) {
+      .brand-tag, .lit-counter, .divider {
+        display: none;
+      }
+      input[type="range"] {
+        width: 82px;
+      }
+      .story-card {
+        left: 14px;
+        right: 14px;
+        bottom: 78px;
+        width: auto;
+        padding: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="vignette"></div>
+
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-orb"></span>
+      <span class="brand-title">The Light Web</span>
+      <span class="brand-tag">Zoom in to unfold the atlas</span>
+    </div>
+
+    <div class="filter-pills" id="filterPills">
+      <button class="pill active" data-cause="All">All Lights</button>
+      <button class="pill" data-cause="Nature">Nature</button>
+      <button class="pill" data-cause="Community">Community</button>
+      <button class="pill" data-cause="Animals">Animals</button>
+      <button class="pill" data-cause="Arts & Education">Arts &amp; Education</button>
+    </div>
+  </header>
+
+  <div class="tooltip" id="tooltip">
+    <div class="tooltip-country" id="tooltipCountry"></div>
+    <div class="tooltip-org" id="tooltipOrg"></div>
+  </div>
+
+  <aside class="story-card" id="storyCard" aria-live="polite">
+    <div class="card-top">
+      <span class="cause-badge" id="cardCause">Nature</span>
+      <button class="close-btn" id="closeCard" title="Close">✕</button>
+    </div>
+    <h2 class="country-heading" id="cardCountry">Country</h2>
+    <div class="org-name" id="cardOrg">Organization</div>
+    <p class="story-quote" id="cardStory"></p>
+    <div class="bright-spot">
+      <div class="bright-spot-label">Recent Bright Spot</div>
+      <div class="bright-spot-text" id="cardBrightSpot"></div>
+    </div>
+    <div class="actions-stack">
+      <a class="donate-link" id="cardDonate" href="#" target="_blank" rel="noopener noreferrer">
+        Support Verified Organization ↗
+      </a>
+      <div class="zero-cost-box">
+        <div class="zero-cost-copy">
+          <strong>Zero-Cost Light Action</strong>
+          <span id="cardZeroCost"></span>
+        </div>
+        <button class="light-btn" id="markLitBtn">✦ Mark Lit</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="bottom-dock">
+    <div class="morph-control">
+      <span>Sphere</span>
+      <input type="range" id="morphSlider" min="0" max="1" step="0.005" value="0" aria-label="Sphere to Map morph" />
+      <span class="morph-label" id="morphLabel">3D Earth</span>
+    </div>
+    <span class="divider"></span>
+    <span class="lit-counter"><strong id="litCount">0</strong> / <span id="totalCount">0</span> lit</span>
+    <button class="action-btn" id="randomBtn">✦ Discover a Light</button>
+  </div>
+
+  <script>
+    // Curated dataset of grassroots initiatives & bright spots
+    const LIGHT_SPOTS = [
+      {
+        id: 'india-kerala',
+        country: 'India (Kerala)',
+        lat: 10.85,
+        lon: 76.27,
+        cause: 'Nature',
+        org: 'Vembanad Community Wetland Guardians',
+        story: 'Local fishers and youth collectives restore mangrove buffers and backwater nurseries that protect coastal villages from monsoon erosion.',
+        brightSpot: 'Over 42,000 native mangrove saplings planted with community seed banks this season.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Share a verified local biodiversity note or read up on mangrove carbon storage.'
+      },
+      {
+        id: 'kenya',
+        country: 'Kenya',
+        lat: -1.29,
+        lon: 36.82,
+        cause: 'Animals',
+        org: 'Amboseli & Tsavo Orphaned Wildlife Care',
+        story: 'Dedicated keepers bottle-feed orphaned elephants and rhinos around the clock until they are strong enough to rejoin wild herds.',
+        brightSpot: 'Three young elephants successfully integrated back into protected savanna habitats.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Follow keeper dispatches and learn how community rangers prevent human-wildlife conflict.'
+      },
+      {
+        id: 'japan',
+        country: 'Japan',
+        lat: 35.68,
+        lon: 139.65,
+        cause: 'Arts & Education',
+        org: 'Satoyama Sound & Craft Archive',
+        story: 'Pairs rural artisans and elders with young designers to keep traditional papermaking, woodcraft, and acoustic storytelling alive.',
+        brightSpot: 'Launched free open-access audio field recordings for rural elementary classrooms.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Listen to and share traditional craft stories with friends interested in design.'
+      },
+      {
+        id: 'brazil',
+        country: 'Brazil',
+        lat: -3.12,
+        lon: -60.02,
+        cause: 'Nature',
+        org: 'Rio Negro Agroforestry Collective',
+        story: 'Supports Indigenous and riverine families growing shade-grown cacao, açaí, and Brazil nuts inside standing rainforest canopy.',
+        brightSpot: 'Expanded community-led seed nurseries across 18 riverine settlements.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Check supply-chain transparency labels when buying cacao, coffee, or timber goods.'
+      },
+      {
+        id: 'italy',
+        country: 'Italy',
+        lat: 45.46,
+        lon: 9.19,
+        cause: 'Community',
+        org: 'Quartieri Connessi Neighborhood Kitchens',
+        story: 'Turns surplus produce from local markets into warm, dignified meals and after-school study spaces across city neighborhoods.',
+        brightSpot: 'Cut neighborhood food waste by over 6 tons while hosting weekly communal dinners.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Look up local food-sharing fridges or community mutual-aid pantries near you.'
+      },
+      {
+        id: 'chile',
+        country: 'Chile',
+        lat: -33.45,
+        lon: -70.67,
+        cause: 'Nature',
+        org: 'Atacama Fog-Catcher Initiative',
+        story: 'Uses fine mesh nets high on coastal ridges to harvest moisture from dense ocean fog for arid gardens and reforestation.',
+        brightSpot: 'Doubled water yield for community botanical plots during dry summer months.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Explore how biomimicry in nature inspires low-tech water harvesting designs.'
+      },
+      {
+        id: 'colombia',
+        country: 'Colombia',
+        lat: 6.25,
+        lon: -75.56,
+        cause: 'Arts & Education',
+        org: 'Barrio Rhythm & Mural Lab',
+        story: 'Brings neighborhood youth together to paint public murals and learn music production in safe, vibrant creative studios.',
+        brightSpot: 'Completed 14 community-voted murals celebrating local pollinators and poets.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Support independent youth street artists and zine makers online.'
+      },
+      {
+        id: 'norway',
+        country: 'Norway',
+        lat: 59.91,
+        lon: 10.75,
+        cause: 'Community',
+        org: 'Fjord & Coast Marine Cleanup Crew',
+        story: 'Coordinates small boats and coastal volunteers to remove ghost fishing gear and restore kelp beds in cold northern waters.',
+        brightSpot: 'Recovered over 3.5 tons of tangled marine line before it could harm seabirds.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Participate in a local shoreline or park clean-up walk this week.'
+      },
+      {
+        id: 'nepal',
+        country: 'Nepal',
+        lat: 27.72,
+        lon: 85.32,
+        cause: 'Arts & Education',
+        org: 'Himalayan Mobile Reading Packs',
+        story: 'Delivers illustrated books in local languages and solar reading lamps to mountain villages with limited school libraries.',
+        brightSpot: 'Reached 900+ young readers with bilingual science and folklore storybooks.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Recommend an uplifting book or write an encouraging note to a younger learner.'
+      },
+      {
+        id: 'new-zealand',
+        country: 'Aotearoa (New Zealand)',
+        lat: -41.29,
+        lon: 174.78,
+        cause: 'Animals',
+        org: 'Kākāpō & Native Bird Sanctuary Trust',
+        story: 'Protects rare nocturnal parrots and native forest birds through predator-free sanctuary zones and nest monitoring.',
+        brightSpot: 'Recorded a healthy chick survival milestone in island sanctuary habitats.',
+        donateUrl: 'https://www.globalgiving.org',
+        zeroCost: 'Learn about native birds in your own region and plant bird-friendly native flora.'
+      },
+      {
+        id: 'ghana',
+        country: 'Ghana',
+        lat: 5.60,
+        lon: -0.19,
+        cause: 'Community',
+        org: 'Accra Maker
